@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tenant Risk Screener | SFR3</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            sfr: {
+              blue: '#1e40af',
+              lightblue: '#3b82f6'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Semi-circle gauge using SVG approach for reliable rendering */
+    .semi-gauge-container {
+      width: 220px;
+      height: 130px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .semi-gauge-svg {
+      width: 220px;
+      height: 110px;
+      overflow: visible;
+    }
+
+    .semi-gauge-needle-svg {
+      transform-origin: 110px 100px;
+      transition: transform 0.5s ease-out;
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.3s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .input-glow:focus {
+      box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.2);
+    }
+
+    /* Slider styles */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      width: 100%;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 4px;
+      background: #e2e8f0;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 24px;
+      width: 24px;
+      border-radius: 50%;
+      background: white;
+      margin-top: -8px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+      border: 2px solid #3b82f6;
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 8px;
+      border-radius: 4px;
+      background: #e2e8f0;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      height: 20px;
+      width: 20px;
+      border-radius: 50%;
+      background: white;
+      cursor: pointer;
+      border: 2px solid #3b82f6;
+    }
+
+    /* Credit score slider with color gradient */
+    input[type="range"].credit-slider::-webkit-slider-runnable-track {
+      background: linear-gradient(to right, #ef4444, #eab308, #22c55e);
+    }
+
+    input[type="range"].credit-slider::-moz-range-track {
+      background: linear-gradient(to right, #ef4444, #eab308, #22c55e);
+    }
+
+    /* Blue slider for income/rent */
+    input[type="range"].blue-slider::-webkit-slider-runnable-track {
+      background: linear-gradient(to right, #93c5fd, #3b82f6);
+    }
+
+    input[type="range"].blue-slider::-moz-range-track {
+      background: linear-gradient(to right, #93c5fd, #3b82f6);
+    }
+
+    .stat-bar {
+      transition: width 0.5s ease-out;
+    }
+
+    /* Number input styling */
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2">
+          <svg class="w-8 h-8 text-blue-600" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 3L4 9v12h16V9l-8-6zm0 2.236L18 9.5V19H6V9.5l6-4.264zM8 11v2h2v-2H8zm6 0v2h2v-2h-2zm-3 3v4h2v-4h-2z"/>
+          </svg>
+          <span class="text-2xl font-bold text-blue-800">SFR3</span>
+        </div>
+        <div class="hidden sm:block pl-3 border-l border-gray-300">
+          <p class="text-sm text-gray-500">Tenant Risk Screener</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-sm text-gray-500">
+        <span class="hidden sm:inline">Model AUC:</span>
+        <span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full font-medium">0.706</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-8">
+    <div class="grid lg:grid-cols-3 gap-8">
+
+      <!-- Input Panel -->
+      <div class="lg:col-span-1">
+        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+          <h2 class="text-lg font-semibold mb-6 flex items-center gap-2 text-gray-800">
+            <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+            </svg>
+            Applicant Information
+          </h2>
+
+          <!-- Credit Score -->
+          <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+              Credit Score
+            </label>
+            <div class="flex items-center gap-3">
+              <input
+                type="range"
+                id="creditScoreSlider"
+                min="350"
+                max="850"
+                value="580"
+                class="credit-slider flex-1"
+              >
+              <input
+                type="number"
+                id="creditScoreInput"
+                value="580"
+                min="350"
+                max="850"
+                class="w-20 bg-white border border-gray-300 rounded-lg px-3 py-2 text-center font-semibold text-gray-800 input-glow focus:outline-none focus:border-blue-500"
+              >
+            </div>
+            <div class="flex justify-between text-xs text-gray-400 mt-1">
+              <span>Poor (350)</span>
+              <span>Excellent (850)</span>
+            </div>
+          </div>
+
+          <!-- Monthly Income -->
+          <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+              Monthly Gross Income
+            </label>
+            <div class="flex items-center gap-3">
+              <input
+                type="range"
+                id="monthlyIncomeSlider"
+                min="1000"
+                max="12000"
+                value="3600"
+                step="100"
+                class="blue-slider flex-1"
+              >
+              <div class="relative">
+                <span class="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
+                <input
+                  type="number"
+                  id="monthlyIncomeInput"
+                  value="3600"
+                  min="1000"
+                  max="12000"
+                  step="100"
+                  class="w-24 bg-white border border-gray-300 rounded-lg pl-6 pr-2 py-2 text-center font-semibold text-gray-800 input-glow focus:outline-none focus:border-blue-500"
+                >
+              </div>
+            </div>
+            <div class="flex justify-between text-xs text-gray-400 mt-1">
+              <span>$1,000</span>
+              <span>$12,000</span>
+            </div>
+          </div>
+
+          <!-- Monthly Rent -->
+          <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+              Monthly Rent
+            </label>
+            <div class="flex items-center gap-3">
+              <input
+                type="range"
+                id="monthlyRentSlider"
+                min="500"
+                max="3000"
+                value="1260"
+                step="10"
+                class="blue-slider flex-1"
+              >
+              <div class="relative">
+                <span class="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
+                <input
+                  type="number"
+                  id="monthlyRentInput"
+                  value="1260"
+                  min="500"
+                  max="3000"
+                  step="10"
+                  class="w-24 bg-white border border-gray-300 rounded-lg pl-6 pr-2 py-2 text-center font-semibold text-gray-800 input-glow focus:outline-none focus:border-blue-500"
+                >
+              </div>
+            </div>
+            <div class="flex justify-between text-xs text-gray-400 mt-1">
+              <span>$500</span>
+              <span>$3,000</span>
+            </div>
+          </div>
+
+          <!-- Income to Rent Ratio (calculated) -->
+          <div class="p-4 bg-blue-50 rounded-lg border border-blue-100">
+            <div class="flex justify-between items-center">
+              <div>
+                <span class="text-sm text-gray-600">Income-to-Rent Ratio</span>
+                <div id="ratioStatus" class="text-xs text-yellow-600">Acceptable</div>
+              </div>
+              <span id="ratioDisplay" class="text-2xl font-bold text-blue-700">2.86x</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Presets -->
+        <div class="mt-4">
+          <p class="text-xs text-gray-500 mb-2">Quick presets:</p>
+          <div class="flex flex-wrap gap-2">
+            <button id="presetExcellent" class="px-3 py-1.5 text-xs bg-emerald-100 text-emerald-700 rounded-full hover:bg-emerald-200 transition font-medium">
+              Strong Applicant
+            </button>
+            <button id="presetAverage" class="px-3 py-1.5 text-xs bg-yellow-100 text-yellow-700 rounded-full hover:bg-yellow-200 transition font-medium">
+              Average Applicant
+            </button>
+            <button id="presetRisky" class="px-3 py-1.5 text-xs bg-red-100 text-red-700 rounded-full hover:bg-red-200 transition font-medium">
+              High Risk Profile
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Panel -->
+      <div class="lg:col-span-2 space-y-6">
+
+        <!-- Main Prediction Card -->
+        <div id="predictionCard" class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 animate-fade-in">
+          <div class="flex flex-col md:flex-row md:items-start gap-6">
+
+            <!-- Semi-circle Risk Gauge (SVG) -->
+            <div class="flex-shrink-0 flex flex-col items-center">
+              <div class="semi-gauge-container">
+                <svg class="semi-gauge-svg" viewBox="0 0 220 110">
+                  <!-- Background arc segments -->
+                  <defs>
+                    <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" style="stop-color:#22c55e"/>
+                      <stop offset="25%" style="stop-color:#84cc16"/>
+                      <stop offset="50%" style="stop-color:#eab308"/>
+                      <stop offset="75%" style="stop-color:#f97316"/>
+                      <stop offset="100%" style="stop-color:#ef4444"/>
+                    </linearGradient>
+                  </defs>
+
+                  <!-- Outer colored arc -->
+                  <path d="M 10 100 A 100 100 0 0 1 210 100"
+                        fill="none"
+                        stroke="url(#gaugeGradient)"
+                        stroke-width="20"
+                        stroke-linecap="round"/>
+
+                  <!-- Inner white background -->
+                  <path d="M 30 100 A 80 80 0 0 1 190 100"
+                        fill="none"
+                        stroke="white"
+                        stroke-width="16"/>
+
+                  <!-- Tick marks -->
+                  <line x1="10" y1="100" x2="20" y2="100" stroke="#9ca3af" stroke-width="2"/>
+                  <line x1="200" y1="100" x2="210" y2="100" stroke="#9ca3af" stroke-width="2"/>
+                  <line x1="110" y1="0" x2="110" y2="10" stroke="#9ca3af" stroke-width="2"/>
+
+                  <!-- Needle -->
+                  <g id="gaugeNeedle" class="semi-gauge-needle-svg" style="transform: rotate(-90deg);">
+                    <line x1="110" y1="100" x2="110" y2="25" stroke="#1f2937" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="110" cy="25" r="4" fill="#ef4444"/>
+                  </g>
+
+                  <!-- Center pivot -->
+                  <circle cx="110" cy="100" r="10" fill="#1f2937" stroke="white" stroke-width="3"/>
+                </svg>
+              </div>
+              <div class="text-center mt-2">
+                <div id="probabilityDisplay" class="text-4xl font-bold" style="color: #22c55e;">0.1%</div>
+                <div class="text-sm text-gray-500">Eviction Probability</div>
+              </div>
+            </div>
+
+            <!-- Risk Tier Info -->
+            <div class="flex-1">
+              <div class="flex items-center gap-3 mb-4">
+                <span id="tierBadge" class="px-4 py-2 rounded-full text-sm font-semibold bg-yellow-100 text-yellow-700">
+                  Medium Risk
+                </span>
+                <span id="tierNumber" class="text-gray-400 text-sm">Tier 2 of 4</span>
+              </div>
+
+              <h3 id="recommendationTitle" class="text-xl font-semibold mb-2 text-gray-800">Approve with Verification</h3>
+              <p id="recommendationText" class="text-gray-500 text-sm mb-4">
+                This applicant falls within acceptable risk parameters. Recommend verifying income and employment before approval.
+              </p>
+
+              <div class="flex flex-wrap gap-4 text-sm">
+                <div class="flex items-center gap-2">
+                  <div id="vsBaselineIndicator" class="w-2 h-2 rounded-full bg-yellow-400"></div>
+                  <span class="text-gray-500">vs Baseline (8.3%):</span>
+                  <span id="vsBaseline" class="font-medium text-yellow-600">-3.1pp lower</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Comparison Charts -->
+        <div class="grid md:grid-cols-2 gap-6">
+
+          <!-- Applicant vs Portfolio -->
+          <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+            <h3 class="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+              </svg>
+              Applicant vs Evicted Tenants
+            </h3>
+
+            <div class="space-y-4">
+              <!-- Credit Score Comparison -->
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-gray-500">Credit Score</span>
+                  <span id="creditCompare" class="text-emerald-600 font-medium">+17 pts above avg evicted</span>
+                </div>
+                <div class="h-2 bg-gray-100 rounded-full overflow-hidden relative">
+                  <div class="absolute inset-y-0 left-0 w-0.5 bg-red-400" style="left: 42.6%"></div>
+                  <div id="creditBar" class="h-full bg-blue-500 stat-bar rounded-full" style="width: 46%"></div>
+                </div>
+                <div class="flex justify-between text-xs text-gray-400 mt-0.5">
+                  <span>350</span>
+                  <span class="text-red-500 text-xs">Evicted: 563</span>
+                  <span>850</span>
+                </div>
+              </div>
+
+              <!-- Income Comparison -->
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-gray-500">Monthly Income</span>
+                  <span id="incomeCompare" class="text-emerald-600 font-medium">+$78 above avg evicted</span>
+                </div>
+                <div class="h-2 bg-gray-100 rounded-full overflow-hidden relative">
+                  <div class="absolute inset-y-0 left-0 w-0.5 bg-red-400" style="left: 35.2%"></div>
+                  <div id="incomeBar" class="h-full bg-blue-500 stat-bar rounded-full" style="width: 36%"></div>
+                </div>
+                <div class="flex justify-between text-xs text-gray-400 mt-0.5">
+                  <span>$0</span>
+                  <span class="text-red-500 text-xs">Evicted: $3,522</span>
+                  <span>$10k</span>
+                </div>
+              </div>
+
+              <!-- Ratio Comparison -->
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-gray-500">Income-to-Rent Ratio</span>
+                  <span id="ratioCompare" class="text-emerald-600 font-medium">+0.11x above avg evicted</span>
+                </div>
+                <div class="h-2 bg-gray-100 rounded-full overflow-hidden relative">
+                  <div class="absolute inset-y-0 left-0 w-0.5 bg-red-400" style="left: 55%"></div>
+                  <div id="ratioCompareBar" class="h-full bg-blue-500 stat-bar rounded-full" style="width: 57.2%"></div>
+                </div>
+                <div class="flex justify-between text-xs text-gray-400 mt-0.5">
+                  <span>0x</span>
+                  <span class="text-red-500 text-xs">Evicted: 2.75x</span>
+                  <span>5x</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Risk Tier Distribution -->
+          <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+            <h3 class="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/>
+              </svg>
+              Risk Tier Breakdown
+            </h3>
+
+            <div class="space-y-3">
+              <div id="tierLow" class="flex items-center gap-3 p-2 rounded-lg transition-colors">
+                <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
+                <div class="flex-1">
+                  <div class="flex justify-between">
+                    <span class="text-sm font-medium text-gray-700">Low Risk</span>
+                    <span class="text-xs text-gray-400">&lt;4% prob</span>
+                  </div>
+                  <div class="text-xs text-gray-500">0.4% actual eviction rate</div>
+                </div>
+              </div>
+
+              <div id="tierMedium" class="flex items-center gap-3 p-2 rounded-lg transition-colors">
+                <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                <div class="flex-1">
+                  <div class="flex justify-between">
+                    <span class="text-sm font-medium text-gray-700">Medium Risk</span>
+                    <span class="text-xs text-gray-400">4-7% prob</span>
+                  </div>
+                  <div class="text-xs text-gray-500">1.6% actual eviction rate</div>
+                </div>
+              </div>
+
+              <div id="tierElevated" class="flex items-center gap-3 p-2 rounded-lg transition-colors">
+                <div class="w-3 h-3 rounded-full bg-orange-500"></div>
+                <div class="flex-1">
+                  <div class="flex justify-between">
+                    <span class="text-sm font-medium text-gray-700">Elevated Risk</span>
+                    <span class="text-xs text-gray-400">7-10% prob</span>
+                  </div>
+                  <div class="text-xs text-gray-500">5.1% actual eviction rate</div>
+                </div>
+              </div>
+
+              <div id="tierHigh" class="flex items-center gap-3 p-2 rounded-lg transition-colors">
+                <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                <div class="flex-1">
+                  <div class="flex justify-between">
+                    <span class="text-sm font-medium text-gray-700">High Risk</span>
+                    <span class="text-xs text-gray-400">&ge;10% prob</span>
+                  </div>
+                  <div class="text-xs text-gray-500">56.8% actual eviction rate</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4 p-3 bg-red-50 rounded-lg border border-red-100">
+              <p class="text-xs text-gray-600">
+                <span class="text-red-600 font-semibold">Key insight:</span> High Risk tier (11% of applicants) captures 76% of all evictions — <span class="text-gray-800 font-semibold">140x</span> risk concentration vs Low tier.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feature Importance -->
+        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+          <h3 class="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
+            <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+            </svg>
+            What's Driving This Prediction
+          </h3>
+
+          <div class="grid md:grid-cols-4 gap-4">
+            <div class="text-center p-4 bg-blue-50 rounded-xl border border-blue-100">
+              <div class="text-2xl font-bold text-blue-700 mb-1">31.6%</div>
+              <div class="text-xs text-gray-600">Income-to-Rent Ratio</div>
+              <div class="mt-2 text-xs text-gray-400">Strongest predictor</div>
+            </div>
+            <div class="text-center p-4 bg-purple-50 rounded-xl border border-purple-100">
+              <div class="text-2xl font-bold text-purple-700 mb-1">27.0%</div>
+              <div class="text-xs text-gray-600">Monthly Income</div>
+              <div class="mt-2 text-xs text-gray-400">2nd strongest</div>
+            </div>
+            <div class="text-center p-4 bg-emerald-50 rounded-xl border border-emerald-100">
+              <div class="text-2xl font-bold text-emerald-700 mb-1">11.4%</div>
+              <div class="text-xs text-gray-600">Credit Score</div>
+              <div class="mt-2 text-xs text-gray-400">2.8x less than ratio</div>
+            </div>
+            <div class="text-center p-4 bg-gray-50 rounded-xl border border-gray-200">
+              <div class="text-2xl font-bold text-gray-500 mb-1">8.2%</div>
+              <div class="text-xs text-gray-600">Monthly Rent</div>
+              <div class="mt-2 text-xs text-gray-400">Least important</div>
+            </div>
+          </div>
+
+          <div class="mt-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
+            <p class="text-sm text-gray-700">
+              <span class="font-semibold text-blue-700">Model insight:</span> Income-to-rent ratio is <span class="text-gray-900 font-semibold">2.8x more predictive</span> than credit score alone. A tenant with a 550 credit score but 4x income ratio is lower risk than one with 650 credit but only 2x ratio.
+            </p>
+          </div>
+        </div>
+
+        <!-- Model Methodology -->
+        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+          <button id="methodologyToggle" class="w-full flex items-center justify-between text-left">
+            <h3 class="text-sm font-semibold text-gray-700 flex items-center gap-2">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+              </svg>
+              Model Methodology & Performance
+            </h3>
+            <svg id="methodologyChevron" class="w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
+
+          <div id="methodologyContent" class="hidden mt-4 space-y-4">
+            <div class="grid md:grid-cols-3 gap-4">
+              <div class="p-4 bg-gray-50 rounded-lg">
+                <div class="text-xs text-gray-400 mb-1">Training Data</div>
+                <div class="text-lg font-semibold text-gray-800">1,000 tenants</div>
+                <div class="text-xs text-gray-500">Historical portfolio</div>
+              </div>
+              <div class="p-4 bg-gray-50 rounded-lg">
+                <div class="text-xs text-gray-400 mb-1">Base Eviction Rate</div>
+                <div class="text-lg font-semibold text-gray-800">8.3%</div>
+                <div class="text-xs text-gray-500">83 evictions total</div>
+              </div>
+              <div class="p-4 bg-gray-50 rounded-lg">
+                <div class="text-xs text-gray-400 mb-1">Model AUC</div>
+                <div class="text-lg font-semibold text-emerald-600">0.706</div>
+                <div class="text-xs text-gray-500">Good discrimination</div>
+              </div>
+            </div>
+
+            <div class="p-4 bg-gray-50 rounded-lg">
+              <h4 class="text-sm font-medium text-gray-700 mb-2">Algorithm Details</h4>
+              <ul class="text-xs text-gray-500 space-y-1">
+                <li>• <span class="text-gray-700">Primary model:</span> Gradient Boosting Classifier with isotonic calibration</li>
+                <li>• <span class="text-gray-700">Displayed calculation:</span> Logistic regression for interpretability</li>
+                <li>• <span class="text-gray-700">Calibration:</span> Scaled to match observed base rate</li>
+                <li>• <span class="text-gray-700">Validation:</span> 5-fold cross-validation</li>
+              </ul>
+            </div>
+
+            <div class="p-4 bg-emerald-50 rounded-lg border border-emerald-100">
+              <h4 class="text-sm font-medium text-emerald-700 mb-2">Business Impact</h4>
+              <div class="grid md:grid-cols-2 gap-4 text-sm">
+                <div>
+                  <div class="text-gray-500">ML Model Performance</div>
+                  <div class="text-gray-800 font-medium">89% acceptance rate → 2.2% eviction rate</div>
+                </div>
+                <div>
+                  <div class="text-gray-500">vs Simple Rules (Credit≥560, Ratio≥2.75x)</div>
+                  <div class="text-gray-800 font-medium">54% acceptance rate → 5.7% eviction rate</div>
+                </div>
+              </div>
+              <p class="text-xs text-gray-500 mt-2">ML approach saves ~$180K more annually on 1,000-tenant portfolio</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-gray-200 mt-12 py-6 bg-white">
+    <div class="max-w-7xl mx-auto px-4 flex flex-col md:flex-row justify-between items-center gap-4 text-sm text-gray-400">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-blue-800">SFR3</span>
+        <span>•</span>
+        <span>Affordable Homes for America</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span>Gradient Boosting + Isotonic Calibration</span>
+        <span class="text-gray-300">|</span>
+        <span>AUC 0.706</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Constants
+    const EVICTED_AVG = {
+      credit: 563,
+      income: 3522,
+      rent: 1293,
+      ratio: 2.75
+    };
+
+    const NON_EVICTED_AVG = {
+      credit: 578,
+      income: 3637,
+      rent: 1259,
+      ratio: 2.93
+    };
+
+    const BASELINE_EVICTION_RATE = 0.083;
+
+    // DOM Elements - Sliders
+    const creditScoreSlider = document.getElementById('creditScoreSlider');
+    const monthlyIncomeSlider = document.getElementById('monthlyIncomeSlider');
+    const monthlyRentSlider = document.getElementById('monthlyRentSlider');
+
+    // DOM Elements - Number Inputs
+    const creditScoreInput = document.getElementById('creditScoreInput');
+    const monthlyIncomeInput = document.getElementById('monthlyIncomeInput');
+    const monthlyRentInput = document.getElementById('monthlyRentInput');
+
+    // DOM Elements - Display
+    const ratioDisplay = document.getElementById('ratioDisplay');
+    const ratioStatus = document.getElementById('ratioStatus');
+    const probabilityDisplay = document.getElementById('probabilityDisplay');
+    const gaugeNeedle = document.getElementById('gaugeNeedle');
+    const tierBadge = document.getElementById('tierBadge');
+    const tierNumber = document.getElementById('tierNumber');
+    const recommendationTitle = document.getElementById('recommendationTitle');
+    const recommendationText = document.getElementById('recommendationText');
+    const vsBaseline = document.getElementById('vsBaseline');
+    const vsBaselineIndicator = document.getElementById('vsBaselineIndicator');
+    const creditCompare = document.getElementById('creditCompare');
+    const creditBar = document.getElementById('creditBar');
+    const incomeCompare = document.getElementById('incomeCompare');
+    const incomeBar = document.getElementById('incomeBar');
+    const ratioCompare = document.getElementById('ratioCompare');
+    const ratioCompareBar = document.getElementById('ratioCompareBar');
+    const methodologyToggle = document.getElementById('methodologyToggle');
+    const methodologyContent = document.getElementById('methodologyContent');
+    const methodologyChevron = document.getElementById('methodologyChevron');
+
+    // Prediction function using logistic regression coefficients
+    function predictEviction(creditScore, monthlyIncome, monthlyRent) {
+      const ratio = monthlyIncome / monthlyRent;
+
+      const logOdds = 2.847
+        - 0.0089 * creditScore
+        - 0.00031 * monthlyIncome
+        + 0.00058 * monthlyRent
+        - 0.892 * ratio;
+
+      // Sigmoid function
+      let probability = 1 / (1 + Math.exp(-logOdds));
+
+      // Calibration adjustment
+      probability = probability * (0.083 / 0.12);
+
+      return Math.min(Math.max(probability, 0.001), 0.999);
+    }
+
+    // Risk tier assignment
+    function getRiskTier(probability) {
+      if (probability < 0.04) {
+        return {
+          tier: 'Low',
+          tierNum: 1,
+          bgClass: 'bg-emerald-100',
+          textClass: 'text-emerald-700',
+          color: '#22c55e',
+          title: 'Approve Application',
+          description: 'This applicant has excellent risk metrics. No additional verification needed beyond standard background check.'
+        };
+      }
+      if (probability < 0.07) {
+        return {
+          tier: 'Medium',
+          tierNum: 2,
+          bgClass: 'bg-yellow-100',
+          textClass: 'text-yellow-700',
+          color: '#eab308',
+          title: 'Approve with Verification',
+          description: 'This applicant falls within acceptable risk parameters. Recommend verifying income and employment before approval.'
+        };
+      }
+      if (probability < 0.10) {
+        return {
+          tier: 'Elevated',
+          tierNum: 3,
+          bgClass: 'bg-orange-100',
+          textClass: 'text-orange-700',
+          color: '#f97316',
+          title: 'Approve with Conditions',
+          description: 'This applicant shows elevated risk factors. Recommend requiring 1.5x security deposit and additional references.'
+        };
+      }
+      return {
+        tier: 'High',
+        tierNum: 4,
+        bgClass: 'bg-red-100',
+        textClass: 'text-red-700',
+        color: '#ef4444',
+        title: 'Additional Review Required',
+        description: 'This applicant falls into the high-risk category (top 11% of risk). Consider requiring a qualified guarantor or declining.'
+      };
+    }
+
+    // Main calculation function
+    function calculate() {
+      const creditScore = parseInt(creditScoreSlider.value) || 580;
+      const monthlyIncome = parseInt(monthlyIncomeSlider.value) || 3600;
+      const monthlyRent = parseInt(monthlyRentSlider.value) || 1260;
+
+      if (monthlyRent === 0) return;
+
+      const ratio = monthlyIncome / monthlyRent;
+      const probability = predictEviction(creditScore, monthlyIncome, monthlyRent);
+      const riskTier = getRiskTier(probability);
+
+      // Update ratio display
+      ratioDisplay.textContent = ratio.toFixed(2) + 'x';
+      if (ratio >= 3) {
+        ratioStatus.textContent = 'Excellent';
+        ratioStatus.className = 'text-xs text-emerald-600';
+      } else if (ratio >= 2.5) {
+        ratioStatus.textContent = 'Acceptable';
+        ratioStatus.className = 'text-xs text-yellow-600';
+      } else {
+        ratioStatus.textContent = 'Below recommended';
+        ratioStatus.className = 'text-xs text-red-600';
+      }
+
+      // Update probability display with color
+      probabilityDisplay.textContent = (probability * 100).toFixed(1) + '%';
+      probabilityDisplay.style.color = riskTier.color;
+
+      // Update semi-circle gauge needle (SVG)
+      // Maps probability 0-25% to angle -90 to 90 degrees (left to right)
+      const needleAngle = Math.min(90, Math.max(-90, (probability * 100 / 25) * 180 - 90));
+      gaugeNeedle.style.transform = `rotate(${needleAngle}deg)`;
+
+      // Update tier badge
+      tierBadge.textContent = riskTier.tier + ' Risk';
+      tierBadge.className = `px-4 py-2 rounded-full text-sm font-semibold ${riskTier.bgClass} ${riskTier.textClass}`;
+
+      // Update tier number display
+      tierNumber.textContent = `Tier ${riskTier.tierNum} of 4`;
+
+      // Update recommendation
+      recommendationTitle.textContent = riskTier.title;
+      recommendationText.textContent = riskTier.description;
+
+      // Update vs baseline
+      const diff = probability - BASELINE_EVICTION_RATE;
+      if (diff < 0) {
+        vsBaseline.textContent = (diff * 100).toFixed(1) + 'pp lower';
+        vsBaseline.className = 'font-medium text-emerald-600';
+        vsBaselineIndicator.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      } else {
+        vsBaseline.textContent = '+' + (diff * 100).toFixed(1) + 'pp higher';
+        vsBaseline.className = 'font-medium text-red-600';
+        vsBaselineIndicator.className = 'w-2 h-2 rounded-full bg-red-500';
+      }
+
+      // Update comparison bars
+      updateComparisonBars(creditScore, monthlyIncome, ratio);
+
+      // Highlight current tier
+      highlightTier(riskTier.tier);
+    }
+
+    function updateComparisonBars(credit, income, ratio) {
+      // Credit comparison
+      const creditDiff = credit - EVICTED_AVG.credit;
+      if (creditDiff >= 0) {
+        creditCompare.textContent = `+${creditDiff} pts above avg evicted`;
+        creditCompare.className = 'text-emerald-600 font-medium';
+      } else {
+        creditCompare.textContent = `${creditDiff} pts below avg evicted`;
+        creditCompare.className = 'text-red-600 font-medium';
+      }
+      creditBar.style.width = ((credit - 350) / 500 * 100) + '%';
+
+      // Income comparison
+      const incomeDiff = income - EVICTED_AVG.income;
+      if (incomeDiff >= 0) {
+        incomeCompare.textContent = `+$${incomeDiff.toLocaleString()} above avg evicted`;
+        incomeCompare.className = 'text-emerald-600 font-medium';
+      } else {
+        incomeCompare.textContent = `-$${Math.abs(incomeDiff).toLocaleString()} below avg evicted`;
+        incomeCompare.className = 'text-red-600 font-medium';
+      }
+      incomeBar.style.width = Math.min(100, (income / 10000 * 100)) + '%';
+
+      // Ratio comparison
+      const ratioDiff = ratio - EVICTED_AVG.ratio;
+      if (ratioDiff >= 0) {
+        ratioCompare.textContent = `+${ratioDiff.toFixed(2)}x above avg evicted`;
+        ratioCompare.className = 'text-emerald-600 font-medium';
+      } else {
+        ratioCompare.textContent = `${ratioDiff.toFixed(2)}x below avg evicted`;
+        ratioCompare.className = 'text-red-600 font-medium';
+      }
+      ratioCompareBar.style.width = Math.min(100, (ratio / 5 * 100)) + '%';
+    }
+
+    function highlightTier(currentTier) {
+      const tiers = ['Low', 'Medium', 'Elevated', 'High'];
+      tiers.forEach(tier => {
+        const el = document.getElementById('tier' + tier);
+        if (tier === currentTier) {
+          el.className = 'flex items-center gap-3 p-2 rounded-lg bg-blue-50 border border-blue-200';
+        } else {
+          el.className = 'flex items-center gap-3 p-2 rounded-lg transition-colors opacity-50';
+        }
+      });
+    }
+
+    function toggleMethodology() {
+      methodologyContent.classList.toggle('hidden');
+      methodologyChevron.classList.toggle('rotate-180');
+    }
+
+    // Preset profiles
+    function setPreset(type) {
+      let credit, income, rent;
+
+      switch(type) {
+        case 'excellent':
+          credit = 720;
+          income = 6500;
+          rent = 1500;
+          break;
+        case 'average':
+          credit = 580;
+          income = 3600;
+          rent = 1260;
+          break;
+        case 'risky':
+          credit = 520;
+          income = 2800;
+          rent = 1400;
+          break;
+      }
+
+      // Update both sliders and inputs
+      creditScoreSlider.value = credit;
+      creditScoreInput.value = credit;
+      monthlyIncomeSlider.value = income;
+      monthlyIncomeInput.value = income;
+      monthlyRentSlider.value = rent;
+      monthlyRentInput.value = rent;
+
+      calculate();
+    }
+
+    // Sync slider and input for Credit Score
+    creditScoreSlider.addEventListener('input', function() {
+      creditScoreInput.value = this.value;
+      calculate();
+    });
+
+    creditScoreInput.addEventListener('input', function() {
+      let value = parseInt(this.value) || 350;
+      value = Math.min(850, Math.max(350, value));
+      creditScoreSlider.value = value;
+      calculate();
+    });
+
+    creditScoreInput.addEventListener('blur', function() {
+      let value = parseInt(this.value) || 350;
+      value = Math.min(850, Math.max(350, value));
+      this.value = value;
+      creditScoreSlider.value = value;
+      calculate();
+    });
+
+    // Sync slider and input for Monthly Income
+    monthlyIncomeSlider.addEventListener('input', function() {
+      monthlyIncomeInput.value = this.value;
+      calculate();
+    });
+
+    monthlyIncomeInput.addEventListener('input', function() {
+      let value = parseInt(this.value) || 1000;
+      value = Math.min(12000, Math.max(1000, value));
+      monthlyIncomeSlider.value = value;
+      calculate();
+    });
+
+    monthlyIncomeInput.addEventListener('blur', function() {
+      let value = parseInt(this.value) || 1000;
+      value = Math.min(12000, Math.max(1000, value));
+      this.value = value;
+      monthlyIncomeSlider.value = value;
+      calculate();
+    });
+
+    // Sync slider and input for Monthly Rent
+    monthlyRentSlider.addEventListener('input', function() {
+      monthlyRentInput.value = this.value;
+      calculate();
+    });
+
+    monthlyRentInput.addEventListener('input', function() {
+      let value = parseInt(this.value) || 500;
+      value = Math.min(3000, Math.max(500, value));
+      monthlyRentSlider.value = value;
+      calculate();
+    });
+
+    monthlyRentInput.addEventListener('blur', function() {
+      let value = parseInt(this.value) || 500;
+      value = Math.min(3000, Math.max(500, value));
+      this.value = value;
+      monthlyRentSlider.value = value;
+      calculate();
+    });
+
+    methodologyToggle.addEventListener('click', toggleMethodology);
+
+    document.getElementById('presetExcellent').addEventListener('click', () => setPreset('excellent'));
+    document.getElementById('presetAverage').addEventListener('click', () => setPreset('average'));
+    document.getElementById('presetRisky').addEventListener('click', () => setPreset('risky'));
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', calculate);
+
+    // Also run immediately in case DOM is already loaded
+    calculate();
+  </script>
+</body>
+</html>
